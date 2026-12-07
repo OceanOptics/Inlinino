@@ -7,11 +7,13 @@ class InstrumentSignals(QtCore.QObject):
     packet_corrupted = QtCore.pyqtSignal()
     packet_logged = QtCore.pyqtSignal()
     new_ts_data = QtCore.pyqtSignal([object, float], [object, float, bool])
+    set_spectrum_plot = QtCore.pyqtSignal()
     new_spectrum_data = QtCore.pyqtSignal(list)
     new_aux_data = QtCore.pyqtSignal(list)
     new_meta_data = QtCore.pyqtSignal(list)
     alarm = QtCore.pyqtSignal(bool)
     alarm_custom = QtCore.pyqtSignal(str, str)
+    set_widget_select_channel = QtCore.pyqtSignal()
 
 
 class HyperNavSignals(InstrumentSignals):

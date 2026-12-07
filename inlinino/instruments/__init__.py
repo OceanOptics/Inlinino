@@ -1,7 +1,7 @@
 import os
 import platform
 import socket
-from threading import Thread
+from threading import Thread, Lock
 from time import time
 
 import serial
@@ -59,6 +59,7 @@ class Instrument:
         self.variable_displayed = None
         # widgets
         self.spectrum_plot_enabled = False
+        self.spectrum_plot_lock = Lock()
         self.widget_aux_data_enabled = False
         self.widget_flow_controls_enabled = []
         self.widget_hypernav_cal_enabled = False

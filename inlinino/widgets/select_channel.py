@@ -14,6 +14,8 @@ class SelectChannelWidget(GenericWidget):
         self.variables_filter_proxy_model.setFilterCaseSensitivity(QtCore.Qt.CaseInsensitive)
         # Setup
         super().__init__(instrument)
+        # Connect event
+        self.instrument.signal.set_widget_select_channel.connect(self.setup)
         # Connect Search Field to Filter Proxy Model
         self.variables_search.textChanged.connect(self.variables_filter_proxy_model.setFilterRegExp)
         # Add Data Filter Proxy Model to List View

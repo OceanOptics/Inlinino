@@ -24,7 +24,8 @@ class HyperBB(Instrument):
         super().__init__(uuid, cfg, signal, setup=False, *args, **kwargs)
         # Instrument Specific Attributes
         self._parser: Optional[HyperBBParser] = None
-        self.signal_reconstructed = None
+        self.signal_wavelengths = np.array([], dtype=int)
+        self.signal_reconstructed = np.array([], dtype=float)
         self.invalid_packet_alarm_triggered = False
         # Default serial communication parameters
         self.default_serial_baudrate = 19200
@@ -63,21 +64,13 @@ class HyperBB(Instrument):
         if configured_serial and cal.serial_number and configured_serial != str(cal.serial_number):
             raise ValueError('HyperBB serial number in calibration file %d does not match instrument setup %d.'
                              % (cal.serial_number, configured_serial))
-        self.signal_reconstructed = np.empty(len(self._parser.wavelength)) * np.nan
         # Overload cfg with received data
         cfg.update(self.get_variables_from_data_format())
         cfg['terminator'] = b'\n'
         # Set standard configuration and check cfg input
         super().setup(cfg)
-        # Update wavelengths for Spectrum Plot
-        self.spectrum_plot_x_values = [self._parser.wavelength]
-        # Update Active Timeseries Variables
-        self.widget_active_timeseries_variables_names = ['beta(%d)' % x for x in self._parser.wavelength]
-        self.widget_active_timeseries_variables_selected = []
-        self.active_timeseries_wavelength = np.zeros(len(self._parser.wavelength), dtype=bool)
-        for wl in np.arange(450, 700, 50):
-            channel_name = 'beta(%d)' % self._parser.wavelength[np.argmin(np.abs(self._parser.wavelength - wl))]
-            self.update_active_timeseries_variables(channel_name, True)
+        # Initialize spectrum plot and timeseries widget
+        self.update_ui_wavelengths()
         # Reset Alarm
         self.invalid_packet_alarm_triggered = False
 
@@ -98,6 +91,34 @@ class HyperBB(Instrument):
             'variable_units': self.variable_units,
             'variable_precision': variable_precision,
         }
+
+    def update_reconstructed_signal(self, wl, bb):
+        if wl in self.signal_wavelengths:
+            # Update existing wavelength
+            idx = np.where(self.signal_wavelengths == wl)[0][0]
+            self.signal_reconstructed[idx] = bb
+        else:
+            # Add new wavelength
+            with self.spectrum_plot_lock:
+                idx = np.searchsorted(self.signal_wavelengths, wl)
+                self.signal_wavelengths = np.insert(self.signal_wavelengths, idx, wl)
+                self.signal_reconstructed = np.insert(self.signal_reconstructed, idx, bb)
+                self.update_ui_wavelengths()
+        return idx
+
+    def update_ui_wavelengths(self):
+        # Update wavelengths for Spectrum Plot
+        self.spectrum_plot_x_values = [self.signal_wavelengths]
+        self.signal.set_spectrum_plot.emit()
+        # Update Active Timeseries Variables
+        self.widget_active_timeseries_variables_names = ['beta(%d)' % x for x in self.signal_wavelengths]
+        self.widget_active_timeseries_variables_selected = []
+        self.active_timeseries_wavelength = np.zeros(len(self.signal_wavelengths), dtype=bool)
+        if self.signal_wavelengths.size > 0:
+            for wl in np.arange(450, 700, 50):
+                channel_name = 'beta(%d)' % self.signal_wavelengths[np.argmin(np.abs(self.signal_wavelengths - wl))]
+                self.update_active_timeseries_variables(channel_name, True)
+        self.signal.set_widget_select_channel.emit()
 
     def parse(self, packet):
         if not packet.strip():  # Empty lines on firmware v2 at end of wavelength scan
@@ -151,14 +172,9 @@ class HyperBB(Instrument):
                 if not self.log_raw_enabled:
                     self.signal.packet_logged.emit()
         # Update cached signal for plots
-        signal = np.empty(len(self._parser.wavelength)) * np.nan
-        try:
-            sel = self._parser.wavelength == int(wl)
-            signal[sel] = bb
-            self.signal_reconstructed[sel] = bb
-        except ValueError:
-            # Unknown wavelength
-            pass
+        idx = self.update_reconstructed_signal(int(wl), bb)
+        signal = np.empty(len(self.signal_wavelengths)) * np.nan
+        signal[idx] = bb
         # Update plots
         if self.active_timeseries_variables_lock.acquire(timeout=0.125):
             try:
@@ -190,7 +206,7 @@ class HyperBB(Instrument):
             self.logger.error('Unable to acquire lock to update active timeseries variables')
         # Update list of active variables for GUI keeping the order
         self.widget_active_timeseries_variables_selected = \
-            ['beta(%d)' % wl for wl in self._parser.wavelength[self.active_timeseries_wavelength]]
+            ['beta(%d)' % wl for wl in self.signal_wavelengths[self.active_timeseries_wavelength]]
 
 
 class HyperBBPlaqueCalibration:

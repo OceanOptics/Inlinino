@@ -188,6 +188,7 @@ class MainWindow(QtGui.QMainWindow):
                 self.spectrum_plot_widget = self.create_spectrum_plot_widget(**self.instrument.spectrum_plot_axis_labels)
             self.centralwidget.layout().addWidget(self.spectrum_plot_widget)
             self.set_spectrum_plot_widget()
+            self.instrument.signal.set_spectrum_plot.connect(self.set_spectrum_plot_widget)
             self.instrument.signal.new_spectrum_data.connect(self.on_new_spectrum_data)
         self.timeseries_plot_widget = self.create_timeseries_plot_widget()
         self.centralwidget.layout().addWidget(self.timeseries_plot_widget)
@@ -224,6 +225,7 @@ class MainWindow(QtGui.QMainWindow):
         widget.plotItem.addLegend()
         return widget
 
+    @QtCore.pyqtSlot()
     def set_spectrum_plot_widget(self):
         self.spectrum_plot_widget.clear()  # Remove all items (past frame headers)
         min_x, max_x, n_x = None, None, None
@@ -236,7 +238,7 @@ class MainWindow(QtGui.QMainWindow):
                     pen=pg.mkPen(color=COLOR_SET[i % len(COLOR_SET)], width=2), name=name))
         min_x = 0 if min_x is None else min_x
         max_x = 1 if max_x is None else max_x
-        n_x = 1 if n_x is None else n_x
+        n_x = 1 if n_x is None else max(n_x, 1)
         self.spectrum_plot_widget.setXRange(min_x, max_x)
         if hasattr(self.instrument, 'spectrum_plot_x_label'):
             x_label_name, x_label_units = self.instrument.spectrum_plot_x_label
@@ -488,6 +490,8 @@ class MainWindow(QtGui.QMainWindow):
         # Update buffers
         if n == 0: # Nothing to update (won't trigger reset)
             return
+        if self._buffer_timestamp is None or len(self._buffer_data) != n:
+            return  # Skip update if buffers not initialized (should not happen)
         self._buffer_timestamp.extend(timestamp)
         for i in range(n):
             self._buffer_data[i].extend(data[i])
@@ -513,16 +517,21 @@ class MainWindow(QtGui.QMainWindow):
         # Does not support MAX_PLOT_REFRESH_RATE as in some instances two spectrum are received back to back
         # followed by a lapse of time permanently preventing to display one spectrum.
         # This was an issue for the HyperPro.
-        for i, y in enumerate(data):
-            if y is None or i > len(self.instrument.spectrum_plot_x_values):
-                continue
-            x = self.instrument.spectrum_plot_x_values[i]
-            # Replace NaN and Inf by interpolated values
-            sel = np.isfinite(y)
-            if 2 < np.sum(sel):
-                nsel = np.logical_not(sel)
-                y[nsel] = np.interp(x[nsel], x[sel], y[sel])
-            self.spectrum_plot_widget.plotItem.items[i].setData(x, y, connect="finite")
+        # Actually writes interpolation in data in place to avoid copying data and reduce memory usage.
+        if self.instrument.spectrum_plot_lock.acquire(timeout=0.125):
+            try:
+                for i, y in enumerate(data):
+                    if y is None or i > len(self.instrument.spectrum_plot_x_values):
+                        continue
+                    x = self.instrument.spectrum_plot_x_values[i]
+                    # Replace NaN and Inf by interpolated values
+                    sel = np.isfinite(y)
+                    if 2 < np.sum(sel):
+                        nsel = np.logical_not(sel)
+                        y[nsel] = np.interp(x[nsel], x[sel], y[sel], left=np.nan, right=np.nan)
+                    self.spectrum_plot_widget.plotItem.items[i].setData(x, y, connect="finite")
+            finally:
+                self.instrument.spectrum_plot_lock.release()
         self.last_spectrum_plot_refresh = time()
 
     @QtCore.pyqtSlot(bool)
