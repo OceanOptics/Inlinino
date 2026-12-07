@@ -32,6 +32,7 @@ from inlinino.instruments.lisst import LISST
 from inlinino.instruments.nmea import NMEA
 from inlinino.instruments.ontrak import Ontrak, USBADUHIDInterface
 from inlinino.instruments.satlantic import Satlantic
+from inlinino.instruments.rinko import Rinko
 from inlinino.instruments.suna import SunaV1, SunaV2
 from inlinino.instruments.taratsg import TaraTSG
 from inlinino.instruments.lisst import LISSTParser
@@ -1568,7 +1569,9 @@ class App(QtGui.QApplication):
                                     'lisst': LISST, 'nmea': NMEA,
                                     'ontrak': Ontrak,
                                     'satlantic': Satlantic,
-                                    'sunav1': SunaV1, 'sunav2': SunaV2, 'taratsg': TaraTSG}
+                                    'rinko': Rinko,
+                                    'sunav1': SunaV1, 'sunav2': SunaV2,
+                                    'taratsg': TaraTSG}
                 instrument_signal = HyperNavSignals if instrument_module_name == 'hypernav' else InstrumentSignals
                 if instrument_module_name not in instrument_class.keys():
                     logger.critical('Instrument module not supported')
