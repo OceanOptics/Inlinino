@@ -18,22 +18,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: 'ubuntu-latest'
+          - os: 'ubuntu-24.04'
+            label: 'ubuntu'
             wget_cmd: 'wget'
           - os: 'macos-latest'
+            label: 'macos-arm'
             wget_cmd: 'wget'
           - os: 'macos-15-intel'
+            label: 'macos-intel'
             wget_cmd: 'wget'
           - os: 'windows-latest'
+            label: 'windows'
             wget_cmd: 'C:/msys64/usr/bin/wget.exe'
 
     runs-on: ${{ matrix.os }}
 
     outputs:
-      ubuntu_artifact_filename: ${{ steps.artifact_id.outputs.ubuntu-latest-name }}
-      macos_artifact_filename: ${{ steps.artifact_id.outputs.macos-latest-name }}
-      macos_intel_artifact_filename: ${{ steps.artifact_id.outputs.macos-15-intel-name }}
-      windows_artifact_filename: ${{ steps.artifact_id.outputs.windows-latest-name }}
+      ubuntu_artifact_filename: ${{ steps.artifact_id.outputs.ubuntu-name }}
+      macos_artifact_filename: ${{ steps.artifact_id.outputs.macos-arm-name }}
+      macos_intel_artifact_filename: ${{ steps.artifact_id.outputs.macos-intel-name }}
+      windows_artifact_filename: ${{ steps.artifact_id.outputs.windows-name }}
 
     steps:
       - name: Checkout Repository
@@ -112,4 +116,4 @@ jobs:
       - name: Output Artifact Name
         id: artifact_id
         shell: bash
-        run: echo "${{ matrix.os }}-name=${{ env.BUNDLE_NAME }}" >> $GITHUB_OUTPUT
+        run: echo "${{ matrix.label }}-name=${{ env.BUNDLE_NAME }}" >> $GITHUB_OUTPUT
